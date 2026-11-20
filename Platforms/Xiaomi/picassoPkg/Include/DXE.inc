@@ -88,6 +88,7 @@
   INF Binaries/picasso/QcomPkg/Drivers/RNGDxe/RngDxe.inf
 
   INF picassoPkg/Drivers/PicassoBootMemoryDxe/PicassoBootMemoryDxe.inf
+  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
 
   INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
 

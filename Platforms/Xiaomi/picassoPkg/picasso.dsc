@@ -89,8 +89,9 @@
   picasso/AcpiTables.inf
 
   # UniXNU
-  # Initrd block device: publishes /chosen linux,initrd-start/-end as a volume
+  # Board memory policy and shared initrd block device.
   picassoPkg/Drivers/PicassoBootMemoryDxe/PicassoBootMemoryDxe.inf
+  UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
 
   UniXNUPkg/Application/UniXNU/UniXNU.inf
   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
