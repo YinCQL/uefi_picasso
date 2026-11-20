@@ -58,6 +58,8 @@
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferWidth|1080
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight|2400
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferColorDepth|32
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferFontScale|2
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferFreezeWhenFull|FALSE
 
   #
   # Platform PEI
@@ -87,6 +89,7 @@
   # ACPI Tables
   #
   picasso/AcpiTables.inf
+  SiliciumPkg/Drivers/FrameBufferLogDxe/FrameBufferLogDxe.inf
 
   # UniXNU
   # Board memory policy and shared initrd block device.

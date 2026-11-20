@@ -4,8 +4,12 @@
 #include <Library/SerialPortLib.h>
 #include <Library/TimerLib.h>
 
+#include <Library/FrameBufferHandoff.h>
+
 #include "FrameBuffer.h"
 #include "Font.h"
+
+FB_GEOMETRY  mFbGeometry;
 
 inline
 STATIC
@@ -73,7 +77,7 @@ DrawGlyph (
   IN UINT32  FontScale)
 {
   // Calculate Stride
-  UINTN Stride = (FB_WIDTH - (FONT_WIDTH * FontScale)) * FB_BPP;
+  UINTN Stride = FB_PITCH - (FONT_WIDTH * FontScale) * FB_BPP;
 
   // Split Glyph
   UINT32 TopGlyph    = (UINT32)(Glyph >> 32);
@@ -97,6 +101,9 @@ DrawGlyph (
   }
 }
 
+UINT8
+GetFontScale ();
+
 VOID
 AdvanceNewLine (
   IN EFI_PHYSICAL_ADDRESS       FbBase,
@@ -111,25 +118,39 @@ AdvanceNewLine (
   CurrentPosition->XPos  = 0;
   CurrentPosition->YPos += 1;
 
-  // Verify Y Position
-  if (CurrentPosition->YPos >= MaxPosition.YPos) {
-    // Clear Frame Buffer
-    ZeroMem ((VOID *)FbBase, FB_WIDTH * FB_HEIGHT * FB_BPP);
+  // Stop at the Bottom when the oldest Lines must stay readable
+  if (CurrentPosition->YPos >= MaxPosition.YPos && FB_FREEZE) {
+    CurrentPosition->YPos = FB_FROZEN_YPOS;
+    return;
+  }
 
-    // Reset X & Y Position
-    CurrentPosition->XPos = 0;
+  // Wrap to the Top, keeping the previous Screen visible
+  if (CurrentPosition->YPos >= MaxPosition.YPos) {
     CurrentPosition->YPos = 0;
   }
+
+  // Clear the Line about to be written and the next one, a blank Separator
+  // between the newest and the oldest visible Lines
+  UINTN  LineBytes = (UINTN)(FONT_HEIGHT - 4) * GetFontScale () * FB_PITCH;
+  UINT32 NextYPos  = (CurrentPosition->YPos + 1 < MaxPosition.YPos) ? CurrentPosition->YPos + 1 : 0;
+  ZeroMem ((VOID *)(mFbGeometry.Base + CurrentPosition->YPos * LineBytes), LineBytes);
+  ZeroMem ((VOID *)(mFbGeometry.Base + NextYPos * LineBytes), LineBytes);
 }
 
 UINT8
 GetFontScale ()
 {
+  // Use the Platform Scale when set
+  if (FB_SCALE != 0) {
+    return (UINT8)MAX (1, MIN ((UINT32)FB_SCALE,
+           MIN (FB_WIDTH / (FONT_WIDTH + 1), FB_HEIGHT / (FONT_HEIGHT - 4))));
+  }
+
   // Get Smaller Display Dimension
   UINT32 ShorterDimension = (FB_WIDTH < FB_HEIGHT) ? FB_WIDTH : FB_HEIGHT;
 
   // Return Calculated Font Scale
-  return (ShorterDimension < 426) ? 1 : (UINT8)(ShorterDimension / 426);
+  return (UINT8)MAX (1, MIN (ShorterDimension / 426, 255));
 }
 
 VOID
@@ -172,6 +193,25 @@ WriteFrameBuffer (
   // Get Frame Buffer Positions
   GetFbPositions (FbBase, FbLength, GlyphFontScale, &CurrentPosition, &MaxPosition);
 
+  // Form feed starts a new diagnostic page, including after a frozen log.
+  if (Character == '\f') {
+    ZeroMem ((VOID *)mFbGeometry.Base, (UINTN)FB_PITCH * FB_HEIGHT);
+    CurrentPosition->XPos = 0;
+    CurrentPosition->YPos = 0;
+    return;
+  }
+
+  // Ignore everything after the Log froze
+  if (CurrentPosition->YPos == FB_FROZEN_YPOS) {
+    return;
+  }
+
+  // Metadata can survive a previous stage or a GOP mode change.
+  if (CurrentPosition->XPos >= MaxPosition.XPos || CurrentPosition->YPos >= MaxPosition.YPos) {
+    CurrentPosition->XPos = 0;
+    CurrentPosition->YPos = 0;
+  }
+
   // Skip Invalid ACSII Characters
   if (Character >= 127) {
     return;
@@ -201,8 +241,8 @@ WriteFrameBuffer (
   UINTN GlyphHeight = (FONT_HEIGHT - 4) * GlyphFontScale;
 
   // Set Glyph Pixels
-  Pixels  = (VOID *)FbBase;
-  Pixels += (UINTN)CurrentPosition->YPos * GlyphHeight * (FB_WIDTH * FB_BPP);
+  Pixels  = (VOID *)mFbGeometry.Base;
+  Pixels += (UINTN)CurrentPosition->YPos * GlyphHeight * FB_PITCH;
   Pixels += (UINTN)CurrentPosition->XPos * GlyphWidth  * FB_BPP;
 
   // Draw Glyph
@@ -222,12 +262,13 @@ GetFrameBufferMemory (
   OUT EFI_PHYSICAL_ADDRESS *Base,
   OUT UINT64               *Length)
 {
-  EFI_MEMORY_REGION_DESCRIPTOR FbRegion;
+  EFI_MEMORY_REGION_DESCRIPTOR FbRegion = {0};
 
   // Locate "Display Reserved" Memory Region
   LocateMemoryRegionByName ("Display Reserved", &FbRegion);
   LocateMemoryRegionByName ("Display_Reserved", &FbRegion);
-  if (!FbRegion.Address && !FbRegion.Length) {
+  if (!FbRegion.Address || FbRegion.Length < FB_HANDOFF_OFFSET ||
+      FbRegion.Length > MAX_UINT64 - FbRegion.Address) {
     return EFI_NOT_FOUND;
   }
 
@@ -236,6 +277,39 @@ GetFrameBufferMemory (
   *Length = FbRegion.Length;
 
   return EFI_SUCCESS;
+}
+
+STATIC
+BOOLEAN
+LoadGeometry (
+  IN EFI_PHYSICAL_ADDRESS  FbBase,
+  IN UINT64                FbLength)
+{
+  CONST volatile FB_HANDOFF *Handoff;
+
+  // Build-time Default
+  mFbGeometry.Base       = (UINTN)FbBase;
+  mFbGeometry.Width      = FixedPcdGet32 (PcdFrameBufferWidth);
+  mFbGeometry.Height     = FixedPcdGet32 (PcdFrameBufferHeight);
+  mFbGeometry.PitchBytes = mFbGeometry.Width * FB_BPP;
+
+  // Handed-off Geometry, valid only once its Magic is set
+  Handoff = (CONST volatile FB_HANDOFF *)(UINTN)(FbBase + FbLength - FB_HANDOFF_OFFSET);
+  if (Handoff->Magic == FB_HANDOFF_MAGIC && Handoff->Base >= FbBase &&
+      Handoff->Base - FbBase <= FbLength - FB_HANDOFF_OFFSET &&
+      Handoff->Width >= FONT_WIDTH + 1 && Handoff->Height >= FONT_HEIGHT - 4 &&
+      (UINT64)Handoff->PitchBytes >= (UINT64)Handoff->Width * FB_BPP &&
+      (UINT64)Handoff->PitchBytes * Handoff->Height <=
+      FbLength - FB_HANDOFF_OFFSET - (Handoff->Base - FbBase)) {
+    mFbGeometry.Base       = (UINTN)Handoff->Base;
+    mFbGeometry.Width      = Handoff->Width;
+    mFbGeometry.Height     = Handoff->Height;
+    mFbGeometry.PitchBytes = Handoff->PitchBytes;
+  }
+  return FB_BPP != 0 && FB_BPP <= 4 && FB_WIDTH >= FONT_WIDTH + 1 &&
+         FB_HEIGHT >= FONT_HEIGHT - 4 &&
+         (UINT64)FB_PITCH >= (UINT64)FB_WIDTH * FB_BPP &&
+         (UINT64)FB_PITCH * FB_HEIGHT <= FbLength - FB_HANDOFF_OFFSET;
 }
 
 UINTN
@@ -262,6 +336,12 @@ SerialPortWrite (
     ArmDisableInterrupts ();
   }
 
+  // Resolve geometry while interrupts are masked, before drawing any pixels.
+  if (!LoadGeometry (FbBase, FbLength)) {
+    if (InterruptState) { ArmEnableInterrupts (); }
+    return 0;
+  }
+
   // Write Debug Message to Frame Buffer
   for (UINTN i = 0; i < NumberOfBytes; i++) {
     WriteFrameBuffer (FbBase, FbLength, *Buffer++);
@@ -273,7 +353,7 @@ SerialPortWrite (
   }
 
   // Flush Frame Buffer
-  WriteBackInvalidateDataCacheRange ((VOID *)FbBase, FbLength);
+  WriteBackInvalidateDataCacheRange ((VOID *)mFbGeometry.Base, (UINTN)FB_PITCH * FB_HEIGHT);
 
   return NumberOfBytes;
 }

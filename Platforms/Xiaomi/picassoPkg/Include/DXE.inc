@@ -89,6 +89,7 @@
 
   INF picassoPkg/Drivers/PicassoBootMemoryDxe/PicassoBootMemoryDxe.inf
   INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  INF SiliciumPkg/Drivers/FrameBufferLogDxe/FrameBufferLogDxe.inf
 
   INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
 

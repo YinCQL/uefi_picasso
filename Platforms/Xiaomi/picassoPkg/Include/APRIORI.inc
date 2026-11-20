@@ -85,6 +85,7 @@ APRIORI DXE {
 !endif
 
   INF Binaries/picasso/QcomPkg/Drivers/LimitsDxe/LimitsDxe.inf
+  INF SiliciumPkg/Drivers/FrameBufferLogDxe/FrameBufferLogDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/HashDxe/HashDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/CipherDxe/CipherDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/RNGDxe/RngDxe.inf
