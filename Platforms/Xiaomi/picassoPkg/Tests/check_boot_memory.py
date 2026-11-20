@@ -98,6 +98,7 @@ with tempfile.TemporaryDirectory() as directory:
     fdt.fdt_open_into.argtypes = [C.c_void_p, C.c_void_p, C.c_int]
     fdt.fdt_setprop.argtypes = [C.c_void_p, C.c_int, C.c_char_p, C.c_void_p, C.c_int]
     fdt.fdt_add_mem_rsv.argtypes = [C.c_void_p, C.c_uint64, C.c_uint64]
+    fdt.fdt_delprop.argtypes = [C.c_void_p, C.c_int, C.c_char_p]
     lib.PicassoReadBootMemory.argtypes = [C.c_void_p, C.POINTER(Memory)]
     lib.PicassoPrepareMemoryMap.argtypes = [C.c_void_p]
     lib.GetMemoryMap.argtypes = [C.POINTER(C.POINTER(Descriptor)), C.POINTER(C.c_uint8)]
@@ -112,6 +113,12 @@ with tempfile.TemporaryDirectory() as directory:
 
     def fresh():
         assert fdt.fdt_open_into(source, address, capacity) == 0
+        chosen = fdt.fdt_path_offset(address, b'/chosen')
+        assert chosen >= 0
+        # The saved firmware DTB contains vendor initrd addresses; clear them
+        # so the DTB-only fixture really represents an empty boot image.
+        for name in (b'linux,initrd-start', b'linux,initrd-end'):
+            assert fdt.fdt_delprop(address, chosen, name) in (0, -1)
 
     def prop(path, name, value):
         node = fdt.fdt_path_offset(address, path.encode())
@@ -147,7 +154,7 @@ with tempfile.TemporaryDirectory() as directory:
 
     try:
         fresh()
-        check() # DTB protected even without ramdisk.
+        assert check()[0].input_count == 1 # DTB protected even without ramdisk.
         fresh()
         initrd(0xB1000123, 0xB1200011)
         assert fdt.fdt_add_mem_rsv(address, 0xAF000001, 0x100) == 0
