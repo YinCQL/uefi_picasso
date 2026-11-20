@@ -24,6 +24,8 @@
   SKUID_IDENTIFIER               = DEFAULT
   FLASH_DEFINITION               = picassoPkg/picasso.fdf
   USE_CUSTOM_DISPLAY_DRIVER      = 0
+  # Select a boot device before entering the UniXNU menu.
+  DEFINE BOOT_MANAGER_MENU_APP    = picassoPkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
 
 !include LitoPkg/LitoPkg.dsc.inc
 

@@ -504,5 +504,9 @@
   #
   # UEFI Applications
   #
+!ifdef BOOT_MANAGER_MENU_APP
+  $(BOOT_MANAGER_MENU_APP)
+!else
   MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
+!endif
   SiliciumPkg/Applications/UFPLoader/UFPLoader.inf

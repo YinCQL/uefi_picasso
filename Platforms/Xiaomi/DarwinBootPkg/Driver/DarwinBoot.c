@@ -435,7 +435,7 @@ ReplayPanicLog (VOID)
 
 STATIC
 EFI_STATUS
-AllocateWindow (KERNEL *Kernel, UINT64 WindowSize, EFI_PHYSICAL_ADDRESS *Address)
+AllocateWindow (KERNEL *Kernel, UINT64 *WindowSize, EFI_PHYSICAL_ADDRESS *Address)
 {
   EFI_MEMORY_DESCRIPTOR *Map;
   EFI_MEMORY_DESCRIPTOR *Descriptor;
@@ -450,31 +450,66 @@ AllocateWindow (KERNEL *Kernel, UINT64 WindowSize, EFI_PHYSICAL_ADDRESS *Address
   UINT64                BestStart;
   UINT64                BestBytes;
   UINT64                RunBytes;
+  UINT64                BestUsable;
+  UINT64                Usable;
+  UINT64                Requested;
+  UINT64                AllocationSize;
 
   *Address = 0;
   Map = NULL;
   Capacity = 0;
   BestStart = 0;
   BestBytes = 0;
+  BestUsable = 0;
+  Requested = *WindowSize;
   Status = GetMap (&Map, &Capacity, &Size, &Key, &Stride);
   if (EFI_ERROR (Status)) { if (Map != NULL) { FreePool (Map); } return Status; }
-  Status = EFI_OUT_OF_RESOURCES;
+  // XNU owns one contiguous range. The ADT request is an upper bound; find
+  // the largest usable run after both the physical and kernel-base alignment.
   for (Offset = 0; Offset + Stride <= Size; Offset += Stride) {
     Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
-    if ((Descriptor->Type != EfiConventionalMemory) || (Descriptor->NumberOfPages == 0)) { continue; }
+    if ((Descriptor->Type != EfiConventionalMemory) || (Descriptor->NumberOfPages == 0) ||
+        (Descriptor->NumberOfPages > (MAX_UINT64 - Descriptor->PhysicalStart) / EFI_PAGE_SIZE)) { continue; }
     End = RunEnd (Map, Size, Stride, Descriptor->PhysicalStart,
                   Descriptor->PhysicalStart + EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages));
     RunBytes = End - Descriptor->PhysicalStart;
     if (RunBytes > BestBytes) { BestBytes = RunBytes; BestStart = Descriptor->PhysicalStart; }
     Candidate = ALIGN_VALUE (Descriptor->PhysicalStart, BLOCK_SIZE) + (Kernel->Base & (BLOCK_SIZE - 1));
-    if ((Candidate < Descriptor->PhysicalStart) || (End < Candidate) || (End - Candidate < WindowSize)) { continue; }
-    Status = gBS->AllocatePages (AllocateAddress, EfiLoaderCode, EFI_SIZE_TO_PAGES (WindowSize), &Candidate);
-    if (!EFI_ERROR (Status)) { *Address = Candidate; break; }
+    if ((Candidate < Descriptor->PhysicalStart) || (End < Candidate)) { continue; }
+    Usable = (End - Candidate) & ~((UINT64)BLOCK_SIZE - 1);
+    BestUsable = MAX (BestUsable, Usable);
+  }
+
+  AllocationSize = MIN (Requested, BestUsable);
+  Status = EFI_OUT_OF_RESOURCES;
+  // Leave room for the loader's boot arguments and sidecars. Boot checks their
+  // complete size before writing any bytes into the allocated window.
+  if ((AllocationSize > BLOCK_SIZE) &&
+      (Kernel->End - Kernel->Base <= AllocationSize - BLOCK_SIZE)) {
+    for (Offset = 0; Offset + Stride <= Size; Offset += Stride) {
+      Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
+      if ((Descriptor->Type != EfiConventionalMemory) || (Descriptor->NumberOfPages == 0) ||
+          (Descriptor->NumberOfPages > (MAX_UINT64 - Descriptor->PhysicalStart) / EFI_PAGE_SIZE)) { continue; }
+      End = RunEnd (Map, Size, Stride, Descriptor->PhysicalStart,
+                    Descriptor->PhysicalStart + EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages));
+      Candidate = ALIGN_VALUE (Descriptor->PhysicalStart, BLOCK_SIZE) + (Kernel->Base & (BLOCK_SIZE - 1));
+      if ((Candidate < Descriptor->PhysicalStart) || (End < Candidate) || (End - Candidate < AllocationSize)) { continue; }
+      Status = gBS->AllocatePages (AllocateAddress, EfiLoaderCode, EFI_SIZE_TO_PAGES (AllocationSize), &Candidate);
+      if (!EFI_ERROR (Status)) {
+        *Address = Candidate;
+        *WindowSize = AllocationSize;
+        if (AllocationSize < Requested) {
+          Print (L"DARWINBOOT: window %lx clamped to %lx (largest usable run %lx)\n",
+                 Requested, AllocationSize, BestUsable);
+        }
+        break;
+      }
+    }
   }
   if (EFI_ERROR (Status)) {
     CHAR16 Line[96];
     UINTN  Row = 1;
-    UnicodeSPrint (Line, sizeof (Line), L"NO WINDOW %lx BIG RUN %lx @ %lx", WindowSize, BestBytes, BestStart);
+    UnicodeSPrint (Line, sizeof (Line), L"NO WINDOW %lx BIG RUN %lx @ %lx", Requested, BestBytes, BestStart);
     DiagDraw (Line, 0);
     for (Offset = 0; Offset + Stride <= Size; Offset += Stride) {
       Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
@@ -637,7 +672,7 @@ Boot (
   Status = ReadBootVideo (Video);
   if (EFI_ERROR (Status)) { goto Fail; }
   ReplayPanicLog ();
-  Status = AllocateWindow (&Kernel, WindowSize, &Address);
+  Status = AllocateWindow (&Kernel, &WindowSize, &Address);
   if (EFI_ERROR (Status)) { goto Fail; }
   ArgsAddress = ALIGN_VALUE (Address + Kernel.End - Kernel.Base, SIZE_16KB);
   TreeAddress = ArgsAddress + EFI_PAGE_SIZE;

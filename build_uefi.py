@@ -241,7 +241,7 @@ def create_android_boot_img (ctx: BuildContext, image_kernel_config: dict, image
 
     # Set File Paths
     android_kernel  = device_pkg_path    / f"{ctx.device}-kernel"
-    device_dtb      = RESOURCE_DTBS_PATH / f"{ctx.device}.dtb"
+    device_dtb      = RESOURCE_DTBS_PATH / image_kernel_config.get ("dtb", f"{ctx.device}.dtb")
     uefi_fd         = fv_path            / "SILICIUM_UEFI.fd"
     uefi_fd_gz      = fv_path            / "SILICIUM_UEFI.fd.gz"
 

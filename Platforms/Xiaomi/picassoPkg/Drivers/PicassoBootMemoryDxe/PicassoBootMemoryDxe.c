@@ -30,8 +30,8 @@
 
 #define MAX_RANGES        64
 #define MIN_PIECE_SIZE    SIZE_16MB
-#define ADD_LIMIT         SIZE_1GB
-#define ADD_BELOW         SIZE_4GB     // stay inside what the MMU setup maps
+#define ADD_LIMIT         (8ULL * SIZE_1GB)
+#define ADD_BELOW         (64ULL * SIZE_1GB)
 
 typedef struct {
   UINT64  Base;

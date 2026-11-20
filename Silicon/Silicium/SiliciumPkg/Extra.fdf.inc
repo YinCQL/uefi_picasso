@@ -7,7 +7,11 @@
   #
   # UEFI Applications
   #
+!ifdef BOOT_MANAGER_MENU_APP
+  INF $(BOOT_MANAGER_MENU_APP)
+!else
   INF MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
+!endif
   INF PcBdsPkg/MsBootPolicy/MsBootPolicy.inf
   INF SiliciumPkg/Applications/UFPLoader/UFPLoader.inf
   INF SiliciumPkg/Applications/UFP/ufpdevicefw.inf
