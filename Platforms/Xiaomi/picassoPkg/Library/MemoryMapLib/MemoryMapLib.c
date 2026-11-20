@@ -1,4 +1,7 @@
 #include <Library/MemoryMapLib.h>
+#include <Library/BaseLib.h>
+#include <Library/BaseMemoryLib.h>
+#include <Library/PicassoBootMemory.h>
 
 // Memory Map for Xiaomi Redmi K30 5G (picasso) - Snapdragon 765G (SM7250 / lito)
 // Sources:
@@ -39,9 +42,8 @@ gMemoryDescriptor[] = {
   // left it unmapped and any read faulted: FatPkg got a translation fault at
   // 0xB7BFE000 while reading the ramdisk, and the payload driver faulted when it
   // tried to set attributes over the same range. Map the whole gap
-  // 0xAD000000-0xBCC00000 (252 MiB, the tail of the 0x80000000+0x3CC00000 bank)
-  // as cached system memory so the ramdisk window is reachable wherever the ABL
-  // places it.
+  // 0xAD000000-0xBC000000 (240 MiB) as cached system memory. SEC splits this
+  // region around the actual ABL DTB/initrd before it becomes allocatable.
   {"Boot Ramdisk Gap",  0xAD000000, 0x0F000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
   // ---------------- UEFI Regions ----------------
   // DXE Heap relocated to vendor uefiplat.cfg location (0xA2400000 + 0x04600000 = 70MB).
@@ -112,12 +114,99 @@ gMemoryDescriptor[] = {
   {"SMMU_TBU",          0x15182000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE}   // apps-smmu@15000000 (devicetree reg 1, 0x20 -> page aligned)
 };
 
+STATIC EFI_MEMORY_REGION_DESCRIPTOR mPrepared[PICASSO_RANGE_LIMIT];
+STATIC UINTN mPreparedCount;
+
+STATIC BOOLEAN
+AppendDescriptor (EFI_MEMORY_REGION_DESCRIPTOR D, UINT64 Base, UINT64 End, UINTN *Count)
+{
+  if (Base == End) { return TRUE; }
+  if (Base > End || ((Base | End) & (SIZE_4KB - 1)) || *Count >= PICASSO_RANGE_LIMIT - 1) {
+    return FALSE;
+  }
+  D.Address = Base;
+  D.Length = End - Base;
+  mPrepared[(*Count)++] = D;
+  return TRUE;
+}
+
+EFI_STATUS
+PicassoPrepareMemoryMap (IN CONST VOID *Fdt)
+{
+  PICASSO_BOOT_MEMORY Memory;
+  UINTN Count = 0;
+  EFI_STATUS Status = PicassoReadBootMemory (Fdt, &Memory);
+  mPreparedCount = 0;
+  if (EFI_ERROR (Status)) { return Status; }
+
+  // ABL must not place inputs over firmware, display, secure memory or the
+  // initial HOB heap. HobConstructor uses the complete named DXE Heap.
+  for (UINTN I = 0; I < ARRAY_SIZE (gMemoryDescriptor); I++) {
+    EFI_MEMORY_REGION_DESCRIPTOR D = gMemoryDescriptor[I];
+    BOOLEAN Free = D.ResourceType == SYS_MEM && D.MemoryType == Conv;
+    for (UINTN J = 0; J < Memory.InputCount; J++) {
+      if (D.Address < Memory.Inputs[J].End && D.Address + D.Length > Memory.Inputs[J].Base &&
+          (!Free || AsciiStrCmp (D.Name, "DXE Heap") == 0)) { return EFI_ACCESS_DENIED; }
+    }
+    if (AsciiStrCmp (D.Name, "DXE Heap") == 0) {
+      for (UINTN J = 0; J < Memory.ReservedCount; J++) {
+        if (D.Address < Memory.Reserved[J].End && D.Address + D.Length > Memory.Reserved[J].Base) {
+          return EFI_ACCESS_DENIED;
+        }
+      }
+    }
+    if (!Free) {
+      if (!AppendDescriptor (D, D.Address, D.Address + D.Length, &Count)) { return EFI_OUT_OF_RESOURCES; }
+      continue;
+    }
+    // Bound every static free run by live DRAM; never reclaim vendor carveouts.
+    PICASSO_MEMORY_RANGE Pieces[PICASSO_RANGE_LIMIT];
+    UINTN PieceCount = 0;
+    for (UINTN J = 0; J < Memory.BankCount; J++) {
+      UINT64 Base = MAX (D.Address, Memory.Banks[J].Base);
+      UINT64 End = MIN (D.Address + D.Length, Memory.Banks[J].End);
+      if (Base < End) { Pieces[PieceCount++] = (PICASSO_MEMORY_RANGE){Base, End}; }
+    }
+    // Keep the whole initial HOB heap; a truncated bank is not a usable heap.
+    if (AsciiStrCmp (D.Name, "DXE Heap") == 0 &&
+        (PieceCount != 1 || Pieces[0].Base != D.Address || Pieces[0].End != D.Address + D.Length)) {
+      return EFI_ACCESS_DENIED;
+    }
+    for (UINTN J = 0; J < Memory.ReservedCount; J++) {
+      if (!PicassoSubtractRange (Pieces, &PieceCount, Memory.Reserved[J])) { return EFI_OUT_OF_RESOURCES; }
+    }
+    for (UINTN J = 0; J < PieceCount; J++) {
+      if (!AppendDescriptor (D, Pieces[J].Base, Pieces[J].End, &Count)) { return EFI_OUT_OF_RESOURCES; }
+    }
+  }
+  // Inputs in gaps still need a cached mapping and a reserved resource HOB.
+  // Cutting existing descriptors also merges overlapping DTB/initrd pages.
+  for (UINTN I = 0; I < Memory.InputCount; I++) {
+    PICASSO_MEMORY_RANGE Missing[PICASSO_RANGE_LIMIT] = {Memory.Inputs[I]};
+    UINTN MissingCount = 1;
+    for (UINTN J = 0; J < Count; J++) {
+      if (!PicassoSubtractRange (Missing, &MissingCount,
+           (PICASSO_MEMORY_RANGE){mPrepared[J].Address, mPrepared[J].Address + mPrepared[J].Length})) {
+        return EFI_OUT_OF_RESOURCES;
+      }
+    }
+    EFI_MEMORY_REGION_DESCRIPTOR Held = {
+      "ABL input", 0, 0, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN
+    };
+    for (UINTN J = 0; J < MissingCount; J++) {
+      if (!AppendDescriptor (Held, Missing[J].Base, Missing[J].End, &Count)) { return EFI_OUT_OF_RESOURCES; }
+    }
+  }
+  mPreparedCount = Count;
+  return EFI_SUCCESS;
+}
+
 VOID
 GetMemoryMap (
   OUT EFI_MEMORY_REGION_DESCRIPTOR **MemoryDescriptor,
   OUT UINT8                         *MemoryDescriptorCount)
 {
   // Pass Data
-  *MemoryDescriptor      = gMemoryDescriptor;
-  *MemoryDescriptorCount = ARRAY_SIZE (gMemoryDescriptor);
+  *MemoryDescriptor      = mPreparedCount ? mPrepared : gMemoryDescriptor;
+  *MemoryDescriptorCount = mPreparedCount ? (UINT8)mPreparedCount : ARRAY_SIZE (gMemoryDescriptor);
 }

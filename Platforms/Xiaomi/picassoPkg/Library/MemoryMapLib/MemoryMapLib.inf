@@ -8,8 +8,15 @@
 
 [Sources]
   MemoryMapLib.c
+  BootMemory.c
 
 [Packages]
   ArmPkg/ArmPkg.dec
   MdePkg/MdePkg.dec
   SiliciumPkg/SiliciumPkg.dec
+  picassoPkg/picasso.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  FdtLib

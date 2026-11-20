@@ -65,6 +65,7 @@
   gQcomPkgTokenSpaceGuid.PcdPlatformType|"LA"
 
 [LibraryClasses]
+  PlatformSecLib|picassoPkg/Library/PlatformSecLib/PlatformSecLib.inf
   #
   # Memory Libraries
   #

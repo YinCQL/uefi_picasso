@@ -13,6 +13,7 @@
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
   SiliciumPkg/SiliciumPkg.dec
+  picassoPkg/picasso.dec
 
 [LibraryClasses]
   BaseLib
@@ -22,6 +23,7 @@
   FdtLib
   HobLib
   MemoryAllocationLib
+  MemoryMapLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
 

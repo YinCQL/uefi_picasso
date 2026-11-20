@@ -1,0 +1,26 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = PicassoPlatformSecLib
+  FILE_GUID                      = 712470CD-25D5-43CD-A355-4BBFD0127613
+  MODULE_TYPE                    = SEC
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = PlatformSecLib
+
+[Sources]
+  PlatformSec.c
+
+[Sources.AArch64]
+  AArch64/PlatformHelper.S
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  SiliciumPkg/SiliciumPkg.dec
+  picassoPkg/picasso.dec
+
+[LibraryClasses]
+  IoLib
+  BaseLib
+  DebugLib
+  MemoryMapLib
+  MemoryMapHelperLib
