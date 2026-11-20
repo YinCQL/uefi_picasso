@@ -4,7 +4,8 @@
 
 Select **Temperature Sensors** in the boot device menu with the volume keys,
 then press Power to open it. The page reads the device's TSENS protocol once
-per second. Power / Enter returns to the device menu. It does not change
+per second. Volume Up / Esc returns to the device menu. Power is ignored on
+this page so a repeated entry press cannot immediately close it. It does not change
 thresholds, enable interrupts, or write sensor registers.
 
 The platform includes the original picasso `TsensDxe.efi` in DXE and APRIORI,
@@ -43,7 +44,7 @@ or read any sensors is a failed diagnostic.
 1. Reach the boot device menu without a Data Abort, hang, or unexpected reset.
 2. Open Temperature Sensors: protocol revision and a nonzero sensor count
    appear, and enabled sensors produce plausible Celsius readings.
-3. Observe several refreshes, return with Power, and reopen the page.
+3. Observe several refreshes, return with Volume Up, and reopen the page.
 4. Verify Mass Storage still opens and exits, and repeat a reboot/cold boot.
 
 A successful build confirms inclusion and ABI checks only. Hardware readings

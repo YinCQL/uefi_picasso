@@ -57,7 +57,7 @@ PrintThermalSample (
 
   gST->ConOut->ClearScreen (gST->ConOut);
   Print (L"Picasso Temperature Sensors\n");
-  Print (L"Refresh: 1 second. Power / Enter: return to menu.\n\n");
+  Print (L"Refresh: 1 second. Volume Up / Esc: return to menu.\n\n");
   Print (L"TSENS revision: 0x%lx, sensors: %u\n", Tsens->Revision, Count);
   Print (L"Values in Celsius; sensor numbers follow the vendor BSP.\n\n");
 
@@ -144,8 +144,10 @@ PicassoShowThermalSensors (
     }
 
     Status = gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
+    // ButtonsDxe can repeat the Power/Enter used to open this page. Use
+    // Volume Up for exit, as MassStorage does, so entry cannot also exit.
     if (!EFI_ERROR (Status) &&
-        ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) || (Key.ScanCode == SCAN_ESC))) {
+        ((Key.ScanCode == SCAN_UP) || (Key.ScanCode == SCAN_ESC))) {
       break;
     }
   }
@@ -154,12 +156,12 @@ PicassoShowThermalSensors (
   return;
 
 WaitForReturn:
-  Print (L"\nPower / Enter: return to menu.\n");
+  Print (L"\nVolume Up / Esc: return to menu.\n");
   gST->ConIn->Reset (gST->ConIn, FALSE);
   while (!EFI_ERROR (gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Index))) {
     Status = gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
     if (!EFI_ERROR (Status) &&
-        ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) || (Key.ScanCode == SCAN_ESC))) {
+        ((Key.ScanCode == SCAN_UP) || (Key.ScanCode == SCAN_ESC))) {
       break;
     }
   }
