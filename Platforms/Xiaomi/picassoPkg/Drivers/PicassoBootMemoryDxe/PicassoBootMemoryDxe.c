@@ -10,7 +10,7 @@
   * DRAM that no firmware region claims and no reserved-memory node covers is
     added to the GCD as system memory, up to a fixed amount;
   * UniXNURamDiskDxe separately publishes the protected initrd
-    is published as a read-only block device, so a FAT image in the boot
+    as a read-only block device, so a FAT image in the boot
     image's ramdisk shows up as a normal volume.
 
   Nothing here depends on a hardware address; every range comes from the DT.
@@ -18,17 +18,12 @@
 
 #include <Uefi.h>
 #include <Library/BaseLib.h>
-#include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/DxeServicesTableLib.h>
 #include <Library/FdtLib.h>
 #include <Library/HobLib.h>
 #include <Library/PicassoBootMemory.h>
 #include <Library/MemoryAllocationLib.h>
-#include <Library/UefiBootServicesTableLib.h>
-
-
-
 #define MIN_PIECE_SIZE  SIZE_16MB
 #define ADD_LIMIT       (8ULL * SIZE_1GB)
 
