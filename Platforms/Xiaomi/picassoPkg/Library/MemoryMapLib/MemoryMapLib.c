@@ -87,10 +87,13 @@ gMemoryDescriptor[] = {
   {"PDC_DISP_SEQ",      0x0B4A0000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // keep family value
   {"RPMH_BCM_BCM_TOP",  0x0BA00000, 0x00200000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // keep family value
   {"SLP_CNTR_TSENS",    0x0C221000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // qcom,mpm2-sleep-counter@0xc221000
-  {"TSENS SROT",        0x0C222000, 0x00002000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c222000 + tsens@c223000 SROT (both sensors)
-  {"TSENS TM0",         0x0C263000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c222000 TM (ends before restart@0x264000)
+  // DALSYSDxe looks up these exact vendor names. Keep the two controllers
+  // separate and page mapped, including sensor #1's control at 0x0C223004.
+  {"TSENS0",            0x0C222000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c222000 SROT
+  {"TSENS1",            0x0C223000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c223000 SROT
+  {"TSENS0_TM",         0x0C263000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c222000 TM (ends before restart@0x264000)
   {"PSHOLD Reset",      0x0C264000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // restart@c264000 (watchdog/pshold, accessed by panic handlers)
-  {"TSENS TM1",         0x0C265000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c223000 TM
+  {"TSENS1_TM",         0x0C265000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // tsens@c223000 TM
   {"PMIC ARB SPMI",     0x0C400000, 0x02800000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // qcom,spmi@c440000 parent base
   {"VIDEO_CC",          0x0AB00000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // qcom,videocc@ab00000
   {"NPU_CC",            0x09980000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},  // qcom,npucc@9980000

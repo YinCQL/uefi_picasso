@@ -74,7 +74,8 @@ APRIORI DXE {
   INF Binaries/picasso/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
-  # DISABLED-TEMP: INF Binaries/picasso/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
+  # DAL/ChipInfo/HWIO are ready here; both TSENS register banks are mapped.
+  INF Binaries/picasso/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
 
 !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
   INF Binaries/picasso/QcomPkg/Drivers/DisplayDxe/DisplayDxe.inf

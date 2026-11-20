@@ -11,6 +11,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 // Picasso copy of Mu_Basecore 64f4789 with Resources/MuPatches/Boot-Manager.patch.
 // Keep the pre-UniXNU menu independent of external board build patch lists.
 #include "BootManagerMenu.h"
+#include "PicassoThermal.h"
 
 EFI_HII_HANDLE  gStringPackHandle;
 
@@ -383,7 +384,7 @@ InitializeBootMenuData (
   }
 
   BootMenuData->TitleToken[0] = STRING_TOKEN (STR_BOOT_POPUP_MENU_TITLE_STRING);
-  BootMenuData->PtrTokens     = AllocateZeroPool ((BootOptionCount + 2) * sizeof (EFI_STRING_ID));
+  BootMenuData->PtrTokens     = AllocateZeroPool ((BootOptionCount + 3) * sizeof (EFI_STRING_ID));
   ASSERT (BootMenuData->PtrTokens != NULL);
 
   //
@@ -402,6 +403,11 @@ InitializeBootMenuData (
                                             NULL
                                             );
   }
+
+  //
+  // Add thermal diagnostics before the power and exit actions.
+  //
+  BootMenuData->PtrTokens[StrIndex++] = HiiSetString (gStringPackHandle, 0, L"Temperature Sensors", NULL);
 
   //
   // Add Power Off Option
@@ -764,17 +770,23 @@ BootFromSelectOption (
 
     if (ItemNum++ == SelectItem) {
       EfiBootManagerBoot (&BootOptions[Index]);
-      break;
+      return;
     }
   }
 
-  // Power Off
+  // Temperature Sensors
   if (SelectItem == ItemNum) {
+    PicassoShowThermalSensors ();
+    return;
+  }
+
+  // Power Off
+  if (SelectItem == ItemNum + 1) {
     gRT->ResetSystem (EfiResetShutdown, EFI_SUCCESS, 0, NULL);
   }
 
   // Exit
-  if (SelectItem == ItemNum + 1) {
+  if (SelectItem == ItemNum + 2) {
     gBS->Exit (gImageHandle, EFI_SUCCESS, 0, NULL);
   }
 }

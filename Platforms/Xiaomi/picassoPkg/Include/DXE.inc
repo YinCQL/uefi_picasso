@@ -71,7 +71,7 @@
   INF Binaries/picasso/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf
   INF Binaries/picasso/QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/AdcDxe/AdcDxe.inf
-  # DISABLED-TEMP: INF Binaries/picasso/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
+  INF Binaries/picasso/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/LimitsDxe/LimitsDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
   INF Binaries/picasso/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf

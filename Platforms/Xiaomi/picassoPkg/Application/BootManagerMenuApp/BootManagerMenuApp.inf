@@ -27,6 +27,8 @@
 [Sources]
   BootManagerMenu.c
   BootManagerMenu.h
+  PicassoThermal.c
+  PicassoThermal.h
   BootManagerMenuStrings.uni
 
 [Packages]
